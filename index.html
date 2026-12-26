@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Jaringan listrik 3D di Mapbox</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#bfe0ea,#0e2230);--panel:light-dark(#fff,#142c3b);--ink:light-dark(#13242e,#eef6f8);--soft:light-dark(#4b616c,#a9c0ca);--line:light-dark(#d5dfe2,#2c4757);--hv:light-dark(#c2185b,#ff6fa3);--mv:light-dark(#d14900,#ff9a4d);--lv:light-dark(#0b5fc4,#6db8ff);--bad:#d3202a;--badt:light-dark(#c01822,#ff8a8d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Overpass,"Segoe UI",sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--lv);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mapbox-gl@3.37.1/dist/mapbox-gl.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.159.0/examples/jsm/"}}</script>
+</head>
+<body>
+<style>
+#view{position:fixed!important;inset:0}
+#wait{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:16px;pointer-events:none}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#tags span{position:absolute;left:0;top:0;white-space:nowrap;background:var(--panel);padding:3px 9px 1px;border-radius:4px;font-size:14px;font-weight:600;will-change:transform}
+#tags .fault{background:var(--bad);color:#fff}
+#top{position:fixed;left:16px;top:16px;width:312px;background:var(--panel);border-radius:8px;padding:16px}
+h1{font-size:29px;line-height:1.05;font-weight:800;margin:0 0 6px}
+#top p{margin:0 0 10px;font-size:14px;color:var(--soft)}
+#layers button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;border-top:1px solid var(--line);background:none;text-align:start;padding:0;font-size:15px}
+#layers i{width:26px;height:5px;border-radius:3px;background:var(--c);flex:none}
+#layers b{margin-inline-start:auto;font-weight:600;font-size:14px;color:var(--soft)}
+#layers [aria-pressed=false]{color:var(--soft)}#layers [aria-pressed=false] i{background:var(--line)}
+#opt{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+#opt button,#place button,#gate button{min-height:44px;border:1.5px solid var(--line);border-radius:6px;background:none;font-size:15px;font-weight:600;padding:2px 8px 0}
+#place{border-top:1px solid var(--line);margin-top:12px}#place summary{min-height:44px;display:flex;align-items:center;font-size:15px;font-weight:600;cursor:pointer}
+#place label{display:block;font-size:14px;color:var(--soft)}#place input{width:100%;height:32px;accent-color:var(--lv)}#place button{width:100%;margin-top:8px}
+#gate{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:var(--bg);z-index:5}#gate[hidden]{display:none}
+#gate form{width:min(440px,100%);background:var(--panel);border-radius:8px;padding:24px}#gate h2{font-size:29px;line-height:1.05;margin:0 0 10px}#gate p{margin:0 0 14px}#gate a{color:var(--lv)}
+#gate input{width:100%;height:48px;font:inherit;padding:0 12px;border:1.5px solid var(--soft);border-radius:6px;background:var(--panel);color:var(--ink);margin:6px 0 12px}
+#gate button{width:100%;background:var(--ink);border-color:var(--ink);color:var(--panel)}#err{color:var(--badt);font-weight:600}#err:empty{display:none}
+#cams{position:fixed;left:16px;bottom:16px;display:flex;gap:6px;max-width:calc(100vw - 32px);overflow-x:auto;background:var(--panel);border-radius:8px;padding:6px}
+#cams button{flex:none;min-height:44px;padding:2px 14px 0;border:0;border-radius:5px;background:none;font-size:15px;font-weight:600}
+#cams [aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#card{position:fixed;right:16px;top:16px;width:310px;max-height:calc(100% - 100px);overflow:auto;background:var(--panel);border-radius:8px;padding:16px}
+#card h2{font-size:23px;line-height:1.1;margin:0 0 2px;font-weight:800}
+#kind{font-size:15px;color:var(--soft);margin:0 0 10px}
+dl{margin:0 0 12px;font-size:15px}dl div{display:flex;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding:6px 0 4px}
+dt{color:var(--soft)}dd{margin:0;text-align:end;font-weight:600}
+#act{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#act button{min-height:44px;border-radius:6px;border:1.5px solid var(--ink);background:none;font-weight:600;font-size:15px;padding:4px 8px 2px;line-height:1.15}
+#act #cut{background:var(--bad);border-color:var(--bad);color:#fff}
+#act #reset{grid-column:1/-1}
+#out{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;font-size:15px}#out:empty{display:none}
+#out strong{display:block;font-size:32px;line-height:1.05;font-weight:800;color:var(--badt)}
+@media(max-width:860px){
+ #top{left:10px;right:10px;top:10px;width:auto;padding:12px}
+ h1{font-size:24px;margin:0}#top p{font-size:13px;margin:2px 0 8px}
+ #layers{display:flex;gap:6px;overflow-x:auto}#layers button{width:auto;flex:none;border:1px solid var(--line);border-radius:6px;padding:0 10px;gap:7px}#layers b{display:none}#opt{border:0;padding-top:8px}#place{margin-top:4px;border:0}#place summary{min-height:32px}#top{max-height:46%;overflow:auto}#layers i{width:14px}
+ #card{left:10px;right:10px;top:auto;bottom:112px;width:auto;max-height:32%;padding:12px}
+ dl{margin-bottom:8px}#cams{left:10px;bottom:44px;max-width:calc(100vw - 20px)}
+ #card{display:flex;flex-direction:column}#act{order:-1;margin-bottom:8px}#kind{order:-2}#card h2{order:-3}#out{order:-1;margin:0 0 8px;padding-top:8px}
+}
+</style>
+<div id="view" role="application" aria-label="Model 3D jaringan listrik. Seret untuk memutar, gulir untuk memperbesar, klik aset untuk detail."></div>
+<div id="wait">Memuat model 3D…</div>
+<div id="tags" aria-hidden="true"></div>
+<section id="top">
+ <h1>Jaringan listrik 3D</h1>
+ <p>Data contoh, bukan jaringan sebenarnya. Seret untuk memutar, klik aset untuk detail.</p>
+ <div id="layers"></div>
+ <div id="opt"><button id="basemap">Peta: satelit</button><button id="time">Waktu: siang</button></div>
+ <details id="place"><summary>Lokasi dan data</summary>
+  <label for="rot">Putar jaringan <output id="rotv"></output></label><input id="rot" type="range" min="-180" max="180" step="1">
+  <button id="move">Pindahkan ke tengah peta</button><button id="dl">Unduh GeoJSON</button>
+ </details>
+</section>
+<aside id="card" aria-live="polite">
+ <h2 id="name"></h2><p id="kind"></p><dl id="attr"></dl>
+ <div id="act"><button id="up">Telusuri ke sumber</button><button id="cut">Simulasi gangguan</button><button id="reset" hidden>Pulihkan jaringan</button></div>
+ <div id="out"></div>
+</aside>
+<div id="gate" hidden><form id="tf"><h2>Masukkan token Mapbox</h2>
+ <p>Gunakan token publik (diawali pk.) dari <a href="https://console.mapbox.com/account/access-tokens/" target="_blank" rel="noopener">akun Mapbox Anda</a>. Token disimpan di browser ini saja.</p>
+ <p id="err" role="alert"></p><label for="tok">Token publik</label><input id="tok" autocomplete="off" spellcheck="false" placeholder="pk.…"><button>Buka peta</button></form></div>
+<nav id="cams" aria-label="Sudut pandang"></nav>
+<script>
+setTimeout(()=>{const w=document.getElementById('wait');if(w)w.textContent='Model 3D belum bisa dimuat. Periksa koneksi internet dan dukungan WebGL di browser ini.'},15000)
+</script>
+<script>
+/* ---------- Pengaturan ----------
+   Isi MAPBOX_TOKEN sebelum deploy, lalu batasi token itu ke URL situs Anda di akun Mapbox. */
+const CONFIG={MAPBOX_TOKEN:'',lng:110.2795,lat:-7.7985,rotasi:0};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mapbox-gl@3.37.1/dist/mapbox-gl.js"></script>
+<script type="module">
+import * as T from 'three';
+import {LineSegments2} from 'three/addons/lines/LineSegments2.js';
+import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
+import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const $=id=>document.getElementById(id), V=(x,y,z)=>new T.Vector3(x,y,z);
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- Data jaringan: setiap aset menunjuk ke induknya (arah sumber) ----------
+   Satuan meter, x = timur, z = selatan. Bagian ini bisa diganti GeoJSON. */
+const net=new Map(), kids=new Map();
+function add(e){net.set(e.id,e);if(e.parent){if(!kids.has(e.parent))kids.set(e.parent,[]);kids.get(e.parent).push(e.id)}return e}
+const no=n=>String(n).padStart(2,'0');
+/* tiang + bentangan menuju tiang itu */
+function link(parent,node,span){
+  const s=add({id:`${parent}–${node.id}`,span:true,from:parent,to:node.id,parent,layer:node.layer,...span});
+  return add({...node,parent:s.id});
+}
+const SUTT={kind:'Menara SUTT 150 kV',type:'tower',layer:'hv',attr:{Tegangan:'150 kV',Tinggi:'36 m',Struktur:'Baja kisi, sirkuit ganda'}};
+const hv={kind:'Konduktor SUTT',sag:6,attr:{Tegangan:'150 kV',Konduktor:'ACSR 240 mm²',Susunan:'6 fasa + kawat tanah'}};
+add({id:'SUTT-01',...SUTT,x:460,z:-200,a:0});
+link('SUTT-01',{id:'SUTT-02',...SUTT,x:240,z:-200,a:0},hv);
+link('SUTT-02',{id:'SUTT-03',...SUTT,x:20,z:-200,a:0},hv);
+link('SUTT-03',{id:'SUTT-04',...SUTT,x:-200,z:-200,a:Math.PI/4},hv);
+link('SUTT-04',{id:'GI-01',kind:'Gardu induk 150/20 kV',type:'gi',layer:'hv',x:-200,z:-142,a:Math.PI/2,prot:'PMT penyulang 20 kV',attr:{Tegangan:'150/20 kV','Trafo daya':'2 × 60 MVA',Penyulang:'1 dimodelkan'}},{...hv,sag:2});
+const JTM={type:'mv',layer:'mv',kind:'Tiang JTM 20 kV',attr:{Tegangan:'20 kV',Tinggi:'12 m',Material:'Beton pratekan'}};
+const mv={kind:'Konduktor JTM',sag:.9,attr:{Tegangan:'20 kV',Konduktor:'AAAC 150 mm²',Susunan:'3 fasa'}};
+const xs=[-150,-108,-66,-20,26,72,118,164,210,256];
+xs.forEach((x,i)=>{
+  const n={id:'JTM-'+no(i+1),...JTM,x,z:-8,a:0};
+  if(i===4){n.prot='Recloser JTM-05';n.recloser=true;n.kind='Tiang JTM dengan recloser'}
+  if(!i)link('GI-01',n,{kind:'Kabel tanah SKTM',cable:true,attr:{Tegangan:'20 kV',Kabel:'XLPE 3 × 240 mm²',Kedalaman:'1,5 m'}});
+  else link('JTM-'+no(i),n,mv);
+});
+link('JTM-09',{id:'JTM-11',...JTM,x:210,z:42,a:Math.PI/2},mv);
+link('JTM-11',{id:'JTM-12',...JTM,x:210,z:94,a:Math.PI/2},mv);
+const GD=(id,x,z,k)=>({id,type:'gd',layer:'mv',kind:'Gardu distribusi portal',x,z,a:Math.PI/2,prot:'Sekering NH '+id,kva:k,attr:{Tegangan:'20 kV / 400 V',Trafo:k+' kVA',Konstruksi:'Portal dua tiang'}});
+link('JTM-03',GD('GD-01',-66,16,160),{...mv,sag:.3});
+link('JTM-06',GD('GD-02',72,16,160),{...mv,sag:.3});
+link('JTM-12',GD('GD-03',210,142,250),mv);
+const JTR={type:'lv',layer:'lv',kind:'Tiang JTR 220/380 V',attr:{Tegangan:'220/380 V',Tinggi:'9 m',Material:'Beton'}};
+const lv={kind:'Kabel pilin JTR',sag:.6,attr:{Tegangan:'220/380 V',Kabel:'LVTC 3 × 70 + 50 mm²'}};
+let rn=0;const run=(p,pts,a)=>{for(const [x,z] of pts){const id='JTR-'+no(++rn);link(p,{id,...JTR,x,z,a},lv);p=id}};
+run('GD-01',[[-66,46],[-66,78],[-66,110],[-66,138]],Math.PI/2);
+run('GD-02',[[72,46],[72,78],[72,110],[72,138]],Math.PI/2);
+run('GD-03',[[176,150],[142,150]],0);
+run('GD-03',[[244,150],[278,150],[310,150]],0);
+let hn=0;const lvp=[...net.values()].filter(e=>e.type==='lv');
+function house(x,z,a,o={}){
+  const near=lvp.reduce((b,p)=>Math.hypot(p.x-x,p.z-z)<Math.hypot(b.x-x,b.z-z)?p:b);
+  const va=o.va||[900,1300,1300,2200][Math.floor(rnd()*4)];
+  link(near.id,{id:o.id||'PLG-'+no(++hn),type:'house',layer:'lv',kind:o.kind||'Pelanggan rumah tangga',x,z,a,va,...o,attr:{Tegangan:va>6600?'380 V':'220 V',Daya:va.toLocaleString('id-ID')+' VA'}},{kind:'Sambungan rumah (SR)',sag:.35,sr:true,attr:{Tegangan:'220 V',Kabel:'Twisted 2 × 10 mm²'}});
+}
+for(const lx of [-60,78])for(let i=0;i<7;i++)for(const s of [-1,1]){
+  if(lx<0&&s>0&&i===2)continue;
+  if(lx<0&&s>0&&i===3){house(lx+20,34+16.5*2.5,-Math.PI/2,{id:'PUSKESMAS',kind:'Pelanggan prioritas',big:true,va:23000});continue}
+  house(lx+s*(s<0?19:16),34+i*16.5,s<0?Math.PI/2:-Math.PI/2);
+}
+for(let i=0;i<11;i++)for(const s of [-1,1]){const x=132+i*18;if(s<0&&Math.abs(x-210)<14)continue;house(x,156+s*(s<0?20:16),s<0?0:Math.PI)}
+link('JTM-10',{id:'PABRIK',type:'plant',layer:'mv',kind:'Pelanggan tegangan menengah',x:300,z:-62,a:0,va:555000,attr:{Tegangan:'20 kV',Daya:'555 kVA'}},{...mv,sag:.4});
+
+/* ---------- Adegan ---------- */
+const store={get(k){try{return JSON.parse(localStorage.getItem('grid3d-'+k))}catch{return null}},set(k,v){try{localStorage.setItem('grid3d-'+k,JSON.stringify(v))}catch{}}};
+let night=store.get('night')??matchMedia('(prefers-color-scheme:dark)').matches;const dark=()=>night;
+document.documentElement.dataset.theme=night?'dark':'light';
+const loc={lng:CONFIG.lng,lat:CONFIG.lat,rot:CONFIG.rotasi,...store.get('loc')};
+let R=null,map=null;
+/* Dunia Three.js: meter dari titik jangkar, x timur, y atas, z selatan. root diputar sesuai rotasi. */
+const S=new T.Scene(),root=new T.Group(),C=new T.PerspectiveCamera();S.add(root);
+C.matrixAutoUpdate=C.matrixWorldAutoUpdate=false;
+const hemi=new T.HemisphereLight(0xffffff,0x6b7a4a,1.6), sun=new T.DirectionalLight(0xfff0d8,2.6);
+sun.position.set(-220,260,180);sun.target.position.set(40,0,0);sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-.0006;sun.shadow.normalBias=.4;
+Object.assign(sun.shadow.camera,{left:-480,right:480,top:420,bottom:-420,near:-300,far:1100});S.add(hemi,sun,sun.target);
+const mat=c=>new T.MeshLambertMaterial({color:c});
+const M={v:new T.MeshLambertMaterial({vertexColors:true}),grass:mat(0x8db35e),road:mat(0x6c7175),mark:mat(0xe9e6d8),gravel:mat(0xb9b6ab),wall:mat(0xf2ead9),wall2:mat(0xdfe9e6),white:mat(0xffffff),roof:mat(0xb5532f),roof2:mat(0x8f4430),roofOff:mat(0x777b7d),blue:mat(0x3b78a5),win:new T.MeshBasicMaterial({color:0x35505e}),winOff:new T.MeshBasicMaterial({color:0x1b2529}),leaf:mat(0x4d8040),trunk:mat(0x7a5b3c),hill:mat(0x6f9a8b),lamp:new T.MeshBasicMaterial({color:0xffe2a0})};
+const pick=[];
+/* geometri kecil berwarna yang digabung */
+const paint=(g,c)=>{g=g.index?g.toNonIndexed():g;g.deleteAttribute('uv');const k=new T.Color(c),n=g.attributes.position.count,a=new Float32Array(n*3);for(let i=0;i<n;i++)k.toArray(a,i*3);g.setAttribute('color',new T.BufferAttribute(a,3));return g};
+const box=(w,h,d,x,y,z,c)=>paint(new T.BoxGeometry(w,h,d).translate(x,y,z),c);
+const cyl=(r1,r2,h,x,y,z,c,n=8)=>paint(new T.CylinderGeometry(r1,r2,h,n).translate(x,y,z),c);
+const bar=(a,b,r,c)=>{const d=b.clone().sub(a),g=new T.BoxGeometry(r,d.length(),r);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0,1,0),d.normalize()));const m=a.clone().add(b).multiplyScalar(.5);return paint(g.translate(m.x,m.y,m.z),c)};
+const insul=(x,y,z)=>[cyl(.14,.14,.14,x,y+.1,z,'#7b3b22'),cyl(.2,.2,.1,x,y+.24,z,'#7b3b22'),cyl(.12,.12,.2,x,y+.4,z,'#7b3b22')];
+
+function towerGeo(){const g=[],st='#8c989e',lv=[[0,3.6],[8,2.7],[15,1.9],[21,1.25],[26,1.1],[31,.95],[36,.12]],cs=[[1,1],[1,-1],[-1,-1],[-1,1]];
+  for(let i=0;i<lv.length-1;i++){const [y,w]=lv[i],[Y,W]=lv[i+1];cs.forEach(([a,b],k)=>{const [c,d]=cs[(k+1)%4];
+    g.push(bar(V(a*w,y,b*w),V(a*W,Y,b*W),.32,st));if(i<5){g.push(bar(V(a*w,y,b*w),V(c*W,Y,d*W),.16,st),bar(V(c*w,y,d*w),V(a*W,Y,b*W),.16,st),bar(V(a*W,Y,b*W),V(c*W,Y,d*W),.16,st))}})}
+  for(const [y,l] of [[21,5.4],[26,6],[31,4.8]])for(const s of [-1,1]){for(const e of [-1,1])g.push(bar(V(e*.9,y,s*1.1),V(0,y,s*l),.2,st),bar(V(e*.8,y+2,s*1),V(0,y,s*l),.16,st));for(let q=0;q<5;q++)g.push(cyl(.24,.24,.14,0,y-.4-q*.34,s*l,'#5f3d2e'))}
+  for(const [a,b] of cs)g.push(box(1.6,.8,1.6,a*3.6,.2,b*3.6,'#c9c6bc'));return mergeGeometries(g)}
+function mvGeo(rec){const g=[cyl(.15,.25,12,0,6,0,'#c3beb2',10),box(.14,.16,2.5,0,11.2,0,'#59646a'),bar(V(0,10.2,0),V(0,11.2,.9),.07,'#59646a'),bar(V(0,10.2,0),V(0,11.2,-.9),.07,'#59646a'),...insul(0,11.25,-1.1),...insul(0,11.95,0),...insul(0,11.25,1.1),box(.03,.5,.4,.24,3.2,0,'#f2c21b')];
+  if(rec)g.push(box(.9,1.1,1.1,.75,9.2,0,'#e7ebec'),...[-.35,0,.35].flatMap(z=>insul(.75,9.75,z)),box(.5,.8,.4,.4,3.6,0,'#dfe4e6'));return mergeGeometries(g)}
+const lvGeo=mergeGeometries([cyl(.12,.2,9,0,4.5,0,'#c3beb2',10),box(.3,.12,.12,.15,7.9,0,'#59646a'),bar(V(0,7,0),V(1.9,8.1,0),.07,'#7d888d'),box(.7,.12,.24,2.1,8.1,0,'#7d888d')]);
+const gdGeo=mergeGeometries([cyl(.16,.25,12,0,6,-1.6,'#c3beb2',10),cyl(.16,.25,12,0,6,1.6,'#c3beb2',10),box(.16,.18,4,0,11.2,0,'#59646a'),box(.14,.14,4,0,9.4,0,'#59646a'),box(1.7,.16,3.6,0,5,0,'#59646a'),
+  box(1.1,1.5,1.7,0,5.9,0,'#8ea2a8'),...[-.7,-.42,-.14,.14,.42,.7].flatMap(z=>[box(.22,1.1,.08,.68,5.85,z,'#758b92'),box(.22,1.1,.08,-.68,5.85,z,'#758b92')]),...[-.5,0,.5].flatMap(z=>insul(0,6.65,z)),...[-1.1,0,1.1].flatMap(z=>[...insul(0,11.25,z),bar(V(.1,9.3,z),V(.4,8.4,z),.09,'#7b3b22'),bar(V(.2,8.5,z),V(0,7.1,z*.45),.05,'#2d3538')]),box(.6,1.3,1,0,2.2,0,'#e7ebec'),bar(V(0,2.8,0),V(0,5,0),.1,'#2d3538')]);
+function giGeo(){const g=[],st='#8c989e';/* lokal: titik nol di gantri, halaman ke selatan */
+  for(const z of [0,22])for(const x of [-15,0,15]){for(const s of [-.6,.6])g.push(bar(V(x+s*1.8,0,z+s),V(x+s*.4,13,z+s*.4),.26,st));for(let y=2;y<12;y+=2)g.push(bar(V(x-.8,y,z-.4),V(x+.8,y+1.6,z+.4),.12,st))}
+  for(const z of [0,22])g.push(box(31,.5,.5,0,13.1,z-.2,st),box(31,.2,.2,0,12.1,z+.3,st));
+  for(const x of [-12,-7.5,-3,3,7.5,12])g.push(cyl(.09,.09,22,x,0,0,st).rotateX(Math.PI/2).translate(0,12.3+x*0,11),cyl(.2,.28,4,x,2,15,'#7b3b22'),cyl(.12,.12,8,x,8.1,15,'#aab4b8'));
+  for(const x of [-10,10]){g.push(box(11,.5,8,x,.25,33,'#9c998f'),box(6.5,4,4.2,x,2.6,33,'#8ea2a8'),cyl(.8,.8,5.5,0,0,0,'#a5b4b9',12).rotateZ(Math.PI/2).translate(x,6,34.8));for(let i=0;i<7;i++)g.push(box(.35,3,1.4,x-2.6+i*.87,2.4,36,'#758b92'));for(const k of [-2,0,2])for(let q=0;q<4;q++)g.push(cyl(.26-.04*q,.3-.04*q,.5,x+k,4.9+q*.55,32,'#7b3b22'))}
+  g.push(box(15,4.5,8,22,2.25,50,'#f2ead9'),box(16,.5,9,22,4.7,50,'#3b78a5'),box(1.4,2.6,.1,22,1.3,54.06,'#35505e'));for(const x of [17,27])g.push(box(2.4,1.3,.1,x,2.5,54.06,'#35505e'));
+  for(let x=-40;x<=40;x+=5)for(const z of [-10,62])g.push(box(.2,2.4,.2,x,1.2,z,'#6d797e'));for(let z=-10;z<=62;z+=6)for(const x of [-40,40])g.push(box(.2,2.4,.2,x,1.2,z,'#6d797e'));
+  for(const y of [.5,1.2,1.9,2.4])g.push(box(80,.05,.05,0,y,-10,'#6d797e'),box(80,.05,.05,0,y,62,'#6d797e'),box(.05,.05,72,-40,y,26,'#6d797e'),box(.05,.05,72,40,y,26,'#6d797e'));
+  return mergeGeometries(g)}
+const geo={tower:towerGeo(),mv:mvGeo(),rec:mvGeo(true),lv:lvGeo,gd:gdGeo,gi:giGeo()};
+const G={hv:new T.Group(),mv:new T.Group(),lv:new T.Group(),env:new T.Group()};root.add(...Object.values(G));
+let fo=-50;
+const flat=(w,d,x,z,y,m)=>{m=m.clone();m.depthWrite=false;const p=new T.Mesh(new T.PlaneGeometry(w,d).rotateX(-Math.PI/2),m);p.position.set(x,y,z);p.receiveShadow=true;p.renderOrder=fo++;G.env.add(p);flats.push(p);return p};
+const flats=[];
+
+/* atap pelana dan rumah */
+const gable=(w,h,d)=>{const s=new T.Shape([new T.Vector2(-w/2,0),new T.Vector2(w/2,0),new T.Vector2(0,h)]);return new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:false}).translate(0,0,-d/2)};
+const hg={body:new T.BoxGeometry(9,3.4,8.5).translate(0,1.7,0),roof:gable(11,2.9,9.8).rotateY(Math.PI/2).translate(0,3.35,0),win:mergeGeometries([[-2.7,1.8],[2.7,1.8]].map(([x,w])=>new T.BoxGeometry(w,1.3,.12).translate(x,1.9,4.28)).concat([new T.BoxGeometry(1.8,1.2,.12).translate(0,1.9,-4.28),new T.BoxGeometry(.12,1.2,2).translate(4.53,1.9,0),new T.BoxGeometry(.12,1.2,2).translate(-4.53,1.9,0)])),door:new T.BoxGeometry(1.2,2.3,.14).translate(0,1.15,4.28)};
+function mesh(g,m,id,par){const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;o.userData.id=id;par.add(o);pick.push(o);return o}
+for(const e of net.values()){if(e.span)continue;
+  const g=new T.Group();g.position.set(e.x,0,e.z);g.rotation.y=e.type==='gi'?0:-e.a;e.obj=g;
+  if(e.type==='house'){g.rotation.y=e.a;if(e.big)g.scale.set(2.1,1.35,1.3);const alt=rnd();
+    mesh(hg.body,e.big?M.white:alt>.5?M.wall:M.wall2,e.id,g);e.roofM=e.big?M.blue:alt>.4?M.roof:M.roof2;e.roof=mesh(hg.roof,e.roofM,e.id,g);e.win=mesh(hg.win,M.win,e.id,g);mesh(hg.door,M.trunk,e.id,g);G.env.add(g)
+  }else if(e.type==='plant'){mesh(new T.BoxGeometry(56,9,34).translate(0,4.5,0),M.wall2,e.id,g);e.roofM=M.blue;const rs=[];for(let i=0;i<4;i++)rs.push(gable(14,3,35).translate(-21+i*14,9,0));e.roof=mesh(mergeGeometries(rs),M.blue,e.id,g);const w=[];for(let i=0;i<8;i++)w.push(new T.BoxGeometry(4,1.8,.2).translate(-24+i*6.8,5.5,17.05));e.win=mesh(mergeGeometries(w),M.win,e.id,g);G.env.add(g)
+  }else{mesh(geo[e.recloser?'rec':e.type],M.v,e.id,g);G[e.layer].add(g)}
+}
+/* titik ikat konduktor */
+const locals={tower:[21,26,31].flatMap(y=>[-1,1].map(s=>[s*({21:5.4,26:6,31:4.8})[y],y-2])).concat([[0,36]]),mv:[[-1.1,11.75],[0,12.45],[1.1,11.75]],gd:[[-1.1,11.75],[0,11.75],[1.1,11.75]],lv:[[0,7.9]]};
+function ends(e,o){
+  if(e.type==='gi')return [-12,12,-7.5,7.5,-3,3,0].map((x,i)=>V(e.x-x,i<6?13:13.6,e.z));
+  if(e.type==='house'){const h=e.big?4.4:3.6,d=Math.hypot(o.x-e.x,o.z-e.z),k=e.big?5:4.4;return [V(e.x+(o.x-e.x)/d*k,h,e.z+(o.z-e.z)/d*k)]}
+  if(e.type==='plant')return [-1.1,0,1.1].map(k=>V(e.x-24+k,9.6,e.z+17));
+  if(e.type==='gd'&&o.type==='lv')return [V(e.x,7.9,e.z+(o.z>e.z+20?1.7:1.6))];
+  return locals[e.type].map(([u,y])=>V(e.x-Math.sin(e.a)*u,y,e.z+Math.cos(e.a)*u));
+}
+const lm={};const LM=(k,w,o={})=>lm[k]=new LineMaterial({linewidth:w,...o});
+LM('hv',2.4);LM('mv',2.6);LM('lv',2.6);LM('sr',1.5);LM('off',2);LM('trace',5);LM('sel',5.5);LM('cable',4,{dashed:true,dashSize:3,gapSize:1.6,depthTest:false,transparent:true});for(const [k,w] of [['csel',5.5],['ctrace',5],['coff',3]])LM(k,w,{dashed:true,dashSize:3,gapSize:1.6,depthTest:false,transparent:true});
+for(const s of net.values()){if(!s.span)continue;const a=net.get(s.from),b=net.get(s.to),pos=[];
+  if(s.cable)s.path=[V(-168,0,-86),V(-168,-1.5,-84),V(-168,-1.5,-48),V(-150,-1.5,-30),V(-150,-1.5,-8.4),V(-149.7,11.4,-8.2)];
+  else{const A=ends(a,b),B=ends(b,a);s.len=Math.hypot(a.x-b.x,a.z-b.z);
+    /* fasa dipasangkan agar kawat tidak bersilangan */
+    A.slice(0,B.length).forEach((p,i)=>{let q=B[i];const n=14,L=[];for(let k=0;k<=n;k++){const t=k/n,v=p.clone().lerp(q,t);v.y-=4*s.sag*t*(1-t);L.push(v)}if(!i)s.path=L;for(let k=0;k<n;k++)pos.push(...L[k].toArray(),...L[k+1].toArray())})}
+  if(s.cable){for(let k=0;k<s.path.length-1;k++)pos.push(...s.path[k].toArray(),...s.path[k+1].toArray());s.len=s.path.reduce((t,p,i)=>i?t+p.distanceTo(s.path[i-1]):0,0)}
+  s.base=s.cable?'cable':s.sr?'sr':s.layer;s.attr={...s.attr,Panjang:Math.round(s.len)+' m'};
+  const l=new LineSegments2(new LineSegmentsGeometry().setPositions(pos),lm[s.base]);l.computeLineDistances();l.userData.id=s.id;if(s.cable)l.renderOrder=5;s.obj=l;G[s.layer].add(l);pick.push(l)}
+
+/* lingkungan */
+flat(560,7,20,2,.15,M.road);flat(5.5,146,-60,79,.15,M.road);flat(5.5,146,78,79,.15,M.road);flat(5.5,150,216,80,.15,M.road);flat(216,5.5,222,156,.15,M.road);flat(6,75,-172,-40,.15,M.road);flat(80,72,-200,-116,.15,M.gravel);flat(72,48,300,-60,.15,M.gravel);
+for(let x=-250;x<298;x+=9)flat(4,.22,x,2,.16,M.mark);
+/* penangkap bayangan di atas peta */
+const shade=new T.Mesh(new T.PlaneGeometry(900,700).rotateX(-Math.PI/2),new T.ShadowMaterial({opacity:.32,depthWrite:false}));shade.position.set(40,.1,0);shade.receiveShadow=true;shade.renderOrder=-1;root.add(shade);
+/* titik arus */
+const live=[...net.values()].filter(e=>e.span&&!e.sr);
+const dots=new T.Points(new T.BufferGeometry(),new T.PointsMaterial({size:7,sizeAttenuation:false,transparent:true,depthWrite:false,map:(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d');x.fillStyle='#fff';x.beginPath();x.arc(16,16,14,0,7);x.fill();return new T.CanvasTexture(c)})()}));
+dots.geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(live.length*3),3));dots.frustumCulled=false;root.add(dots);
+const helper=new T.Box3Helper(new T.Box3(),0xffffff);helper.visible=false;root.add(helper);
+
+/* ---------- Keadaan ---------- */
+let sel='GD-01',fault=null,dev='',off=new Set(),trace=new Set();const show={hv:true,mv:true,lv:true,cable:true};
+const down=id=>{const o=[],q=[...(kids.get(id)||[])];while(q.length){const k=q.pop();o.push(k);q.push(...(kids.get(k)||[]))}return o};
+function trip(id){const e=net.get(id);
+  if(e.type==='house')return ['MCB pelanggan',[id]];
+  if(e.sr)return ['Sekering sambungan di tiang',[id,e.to]];
+  if(e.type==='gd')return ['FCO '+id,[id,...down(id)]];
+  if(e.type==='plant')return ['PMT pelanggan',[id]];
+  let p=e.parent;while(p&&!net.get(p).prot)p=net.get(p).parent;
+  if(e.type==='gi')return ['PMT 150 kV',[id,...down(id)]];
+  return p?[net.get(p).prot,down(p)]:['PMT 150 kV di sisi sumber',[...net.keys()]];
+}
+function colours(){const n=dark(),c=(k,l,d)=>k.color.set(n?d:l);
+  
+  hemi.intensity=n?.75:1.7;hemi.color.set(n?'#8fb8d6':'#ffffff');hemi.groundColor.set(n?'#1c3a3a':'#7b8a55');sun.intensity=n?.75:2.6;sun.color.set(n?'#a9cdf0':'#fff0d8');
+  c(lm.hv,'#c2185b','#ff6fa3');c(lm.mv,'#d14900','#ff9a4d');c(lm.lv,'#0b5fc4','#6db8ff');c(lm.sr,'#0b5fc4','#6db8ff');c(lm.cable,'#d14900','#ff9a4d');c(lm.off,'#4d5558','#7d8a90');c(lm.trace,'#ffd400','#ffe34d');c(lm.sel,'#13242e','#ffffff');for(const k of ['sel','trace','off'])lm['c'+k].color.copy(lm[k].color);
+  M.win.color.set(n?'#ffd37a':'#35505e');helper.material.color.set(n?'#ffffff':'#13242e');dots.material.color.set('#ffffff');if(R)R.shadowMap.needsUpdate=true;dirty()}
+const LAY=[['hv','SUTT 150 kV'],['mv','JTM 20 kV'],['cable','Kabel tanah 20 kV'],['lv','JTR 220/380 V']];
+const dirty=()=>map?.triggerRepaint();
+function paintNet(){
+  for(const e of net.values()){const d=off.has(e.id);
+    if(e.span){const q=e.cable?'c':'';e.obj.material=e.id===sel?lm[q+'sel']:trace.has(e.id)?lm[q+'trace']:d?lm[q+'off']:lm[e.base];e.obj.visible=!e.cable||show.cable}
+    else if(e.roof){e.roof.material=d?M.roofOff:e.roofM;e.win.material=d?M.winOff:M.win}}
+  for(const k of ['hv','mv','lv'])G[k].visible=show[k];
+  const s=net.get(sel);helper.visible=!!s&&!s.span;if(helper.visible){const q=root.rotation.y;root.rotation.y=0;root.updateMatrixWorld(true);helper.box.setFromObject(s.obj).expandByScalar(.4);root.rotation.y=q;root.updateMatrixWorld(true)}
+  $('layers').innerHTML=LAY.map(([k,t])=>`<button data-k="${k}" aria-pressed="${show[k]}" style="--c:var(--${k==='cable'?'mv':k})"><i></i>${t}<b>${show[k]?'Tampil':'Sembunyi'}</b></button>`).join('');
+  $('name').textContent=s.span?s.kind:s.id;$('kind').textContent=s.span?s.id:s.kind;
+  const ds=[sel,...down(sel)].map(i=>net.get(i)).filter(e=>e.va),at={...s.attr};if(!s.va)at['Pelanggan di hilir']=ds.length;
+  at.Status=off.has(sel)?'Padam':'Bertegangan';
+  $('attr').innerHTML=Object.entries(at).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  $('reset').hidden=!fault&&!trace.size;
+  let h='';if(fault){const c=[...off].map(i=>net.get(i)).filter(e=>e.va),all=[...net.values()].filter(e=>e.va).length;
+    h=`<strong>${c.length} padam</strong>dari ${all} pelanggan. Gangguan di ${fault}, diputus oleh ${dev}.${c.some(e=>e.big)?' Termasuk puskesmas, pelanggan prioritas.':''}`}
+  else if(trace.size){const L=[...trace].map(i=>net.get(i)).filter(e=>e.span).reduce((t,e)=>t+e.len,0);h=`Jalur ke sumber: ${[...trace].filter(i=>!net.get(i).span).length} aset, ${Math.round(L).toLocaleString('id-ID')} m jaringan.`}
+  $('out').innerHTML=h;tagsInit();dirty();
+}
+let tags=[];
+function tagsInit(){const at=(id,y,t,l)=>{const e=net.get(id);return {p:e.span?e.path[Math.floor(e.path.length/2)].clone().add(V(0,1,0)):V(e.x,y,e.z),t,l}};
+  const L=[];if(fault)L.push({...at(fault,14,'Gangguan'),bad:1});
+  L.push(at('GI-01',17,'Gardu induk','hv'),at('SUTT-03',39,'SUTT 150 kV','hv'),at('GD-01',14.5,'GD-01','mv'),at('GD-02',14.5,'GD-02','mv'),at('GD-03',14.5,'GD-03','mv'),at('JTM-05',15,'Recloser','mv'),at('PUSKESMAS',10,'Puskesmas'),at('PABRIK',16,'Pabrik'),{p:V(-160,0,-39),t:'Kabel tanah',l:'cable'});
+  tags=L.filter(t=>!t.l||show[t.l]&&(t.l!=='cable'||show.mv));$('tags').innerHTML=tags.map(t=>`<span class="${t.bad?'fault':''}">${t.t}</span>`).join('');tags.forEach((t,i)=>{t.el=$('tags').children[i];t.w=t.el.offsetWidth});}
+function placeTags(){const w=innerWidth,h=innerHeight,used=[...['top','card','cams'].map(i=>$(i).getBoundingClientRect())];
+  for(const t of tags){const wp=t.p.clone().applyMatrix4(root.matrixWorld),front=wp.clone().applyMatrix4(C.matrixWorldInverse).z<0,p=wp.clone().project(C),x=(p.x+1)/2*w-t.w/2,y=(1-p.y)/2*h-28,r={left:x-3,right:x+t.w+3,top:y-2,bottom:y+28};
+    const ok=front&&x>0&&x+t.w<w&&y>0&&wp.distanceTo(C.position)<1400&&!used.some(u=>r.left<u.right&&r.right>u.left&&r.top<u.bottom&&r.bottom>u.top);
+    t.el.style.visibility=ok?'':'hidden';if(ok){used.push(r);t.el.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`}}}
+/* ---------- Kamera ---------- */
+const CAM=[['Keseluruhan',[-298,175,290],[-46,0,-28]],['Gardu induk',[-285,42,-22],[-205,8,-122],'GI-01'],['Tiang JTM',[-6,17,22],[34,8,-12],'JTM-05'],['Gardu distribusi',[-83,11,2],[-66,6.5,17],'GD-01'],['Sambungan rumah',[-51,13,48],[-73,4,79],'PLG-06']];
+let cam=0;
+const turn=v=>v.clone().applyAxisAngle(V(0,1,0),root.rotation.y);
+const toLL=v=>{const a=mapboxgl.MercatorCoordinate.fromLngLat([loc.lng,loc.lat]),k=a.meterInMercatorCoordinateUnits(),q=turn(v);return new mapboxgl.MercatorCoordinate(a.x+q.x*k,a.y+q.z*k,0).toLngLat()};
+/* posisi kamera lokal (meter) menjadi center, zoom, pitch, bearing Mapbox */
+function view(i){const [,p,t]=CAM[i],P=V(...p),D=V(...t).sub(P).normalize(),g=P.clone().addScaledVector(D,P.y/-D.y),w=turn(D);
+  let d=g.distanceTo(P)*(i?1.12:1.25);if(innerWidth/innerHeight<.8)d*=i?1.3:1.7;
+  const px=.5*innerHeight/Math.tan(map.transform.fov*Math.PI/360);
+  return {center:toLL(g),zoom:Math.log2(40075016.686*Math.cos(loc.lat*Math.PI/180)*px/(512*d)),pitch:Math.min(84,Math.acos(-D.y)*180/Math.PI),bearing:Math.atan2(w.x,-w.z)*180/Math.PI}}
+function go(i,now){cam=i;const v=view(i);if(now||calm)map.jumpTo(v);else map.flyTo({...v,duration:2200,essential:true});cams()}
+function cams(){$('cams').innerHTML=CAM.map(([n],i)=>`<button data-i="${i}" aria-pressed="${i===cam}">${n}</button>`).join('')}
+/* Matriks Mapbox dipecah jadi view dan projection agar garis tebal, klik, dan cahaya Three.js akurat,
+   sementara kedalamannya tetap sama dengan bangunan 3D Mapbox. */
+const mM=new T.Matrix4(),mL=new T.Matrix4();
+function sync(matrix){
+  const a=mapboxgl.MercatorCoordinate.fromLngLat([loc.lng,loc.lat]),k=a.meterInMercatorCoordinateUnits(),f=map.getFreeCameraOptions().position;
+  const b=map.getBearing()*Math.PI/180,p=map.getPitch()*Math.PI/180;
+  const z=V(-Math.sin(b)*Math.sin(p),Math.cos(p),Math.cos(b)*Math.sin(p)),y=V(Math.sin(b)*Math.cos(p),Math.sin(p),-Math.cos(b)*Math.cos(p)),x=y.clone().cross(z);
+  C.position.set((f.x-a.x)/k,f.z/k,(f.y-a.y)/k);
+  C.matrixWorld.makeBasis(x,y,z).setPosition(C.position);C.matrix.copy(C.matrixWorld);C.matrixWorldInverse.copy(C.matrixWorld).invert();
+  mL.set(k,0,0,a.x, 0,0,k,a.y, 0,k,0,0, 0,0,0,1);
+  const e=mM.fromArray(matrix).multiply(mL).multiply(C.matrixWorld).elements,w=-e[11];
+  for(let i=0;i<16;i++)e[i]/=w;e[3]=e[7]=0;e[11]=-1;e[15]=0;
+  C.projectionMatrix.copy(mM);C.projectionMatrixInverse.copy(mM).invert();
+}
+const layer={id:'jaringan-3d',type:'custom',renderingMode:'3d',
+  onAdd(m,gl){if(!R){R=new T.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});R.autoClear=false;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false}R.shadowMap.needsUpdate=true},
+  render(gl,matrix){sync(matrix);const c=map.getCanvas();R.setViewport(0,0,c.width,c.height);for(const k in lm)lm[k].resolution.set(innerWidth,innerHeight);
+    dots.material.size=7*c.width/innerWidth;if(!calm)flow(performance.now()/1000);
+    R.resetState();R.render(S,C);R.resetState();placeTags();if(!calm)map.triggerRepaint()}};
+let sat=store.get('sat')??true;const styleURL=()=>'mapbox://styles/mapbox/'+(sat?'standard-satellite':'standard');
+const area=()=>({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[-250,-160],[340,-160],[340,195],[-250,195],[-250,-160]].map(([x,z])=>{const l=toLL(V(x,0,z));return [l.lng,l.lat]})]}});
+const light=()=>{try{map.setConfigProperty('basemap','lightPreset',night?'night':'day')}catch{}};
+function onStyle(){
+  map.setTerrain(null);light();
+  for(const [k,v] of [['showPointOfInterestLabels',false],['showTransitLabels',false]])try{map.setConfigProperty('basemap',k,v)}catch{}
+  /* sembunyikan bangunan dan pohon asli di dalam area model */
+  map.addSource('area',{type:'geojson',data:area()});
+  map.addLayer({id:'area-bersih',type:'clip',source:'area',layout:{'clip-layer-types':['model','symbol']}});
+  map.addLayer(layer);
+}
+function moved(){root.rotation.y=-loc.rot*Math.PI/180;root.updateMatrixWorld(true);$('rot').value=loc.rot;$('rotv').textContent=loc.rot+'°';map.getSource('area')?.setData(area());store.set('loc',loc);if(R)R.shadowMap.needsUpdate=true;dirty()}
+function labels(){$('basemap').textContent='Peta: '+(sat?'satelit':'jalan 3D');$('time').textContent='Waktu: '+(night?'malam':'siang')}
+function geojson(){const c=(v)=>{const l=toLL(v);return [+l.lng.toFixed(7),+l.lat.toFixed(7),+v.y.toFixed(2)]},F=[];
+  for(const e of net.values()){const {id,kind,parent=null,layer:lapisan,attr}=e;const p={id,jenis:kind,induk:parent,lapisan,pemutus:e.prot??null,...(e.va?{daya_va:e.va}:{}),...(e.span?{dari:e.from,ke:e.to,panjang_m:+e.len.toFixed(1)}:{}),...attr};
+    F.push({type:'Feature',id:F.length+1,properties:p,geometry:e.span?{type:'LineString',coordinates:e.path.map(c)}:{type:'Point',coordinates:c(V(e.x,0,e.z))}})}
+  return {type:'FeatureCollection',features:F}}
+
+$('cams').onclick=e=>{const b=e.target.closest('button');if(!b||!map)return;const i=+b.dataset.i;if(CAM[i][3]){sel=CAM[i][3];paintNet()}go(i);$('cams').children[i].focus()};
+$('layers').onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;show[k]=!show[k];paintNet();if(R)R.shadowMap.needsUpdate=true;$('layers').querySelector(`[data-k=${k}]`).focus()};
+$('up').onclick=()=>{fault=null;off=new Set();trace=new Set();for(let i=sel;i;i=net.get(i).parent)trace.add(i);paintNet();go(0)};
+$('cut').onclick=()=>{trace=new Set();fault=sel;const [d,l]=trip(sel);dev=d;off=new Set(l);paintNet()};
+$('reset').onclick=()=>{fault=null;off=new Set();trace=new Set();paintNet()};
+$('basemap').onclick=()=>{sat=!sat;store.set('sat',sat);labels();map.setStyle(styleURL())};
+$('time').onclick=()=>{night=!night;store.set('night',night);document.documentElement.dataset.theme=night?'dark':'light';labels();light();colours()};
+$('rot').oninput=e=>{loc.rot=+e.target.value;moved()};
+$('move').onclick=()=>{const c=map.getCenter();loc.lng=c.lng;loc.lat=c.lat;moved();go(0)};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(geojson())],{type:'application/geo+json'}));a.download='jaringan-listrik.geojson';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+const ray=new T.Raycaster();ray.params.Line2={threshold:9};
+function hit(p){ray.setFromCamera(new T.Vector2(p.x/innerWidth*2-1,1-p.y/innerHeight*2),C);
+  const h=ray.intersectObjects(pick.filter(o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true}),false);
+  const solid=h.find(x=>!x.object.isLineSegments2),wire=h.find(x=>x.object.isLineSegments2&&(!solid||x.distance<solid.distance+2));return (wire&&(!solid||wire.distance<solid.distance-4)?wire:solid||wire)?.object.userData.id}
+function flow(t){const a=dots.geometry.attributes.position;live.forEach((s,i)=>{const on=!off.has(s.id)&&G[s.layer].visible&&!s.cable;if(!on){a.setXYZ(i,0,-900,0);return}
+  const k=((t*28/s.len)%1)*(s.path.length-1),j=Math.floor(k),v=s.path[j].clone().lerp(s.path[j+1],k-j);a.setXYZ(i,v.x,v.y,v.z)});a.needsUpdate=true}
+
+function gate(msg=''){$('gate').hidden=false;$('err').textContent=msg;$('tok').focus()}
+$('tf').onsubmit=e=>{e.preventDefault();const t=$('tok').value.trim();
+  if(t.startsWith('sk.'))return gate('Itu token rahasia (sk.). Pakai token publik yang diawali pk.');
+  if(!t.startsWith('pk.'))return gate('Token publik Mapbox diawali pk.');
+  store.set('token',t);$('gate').hidden=true;start(t)};
+function start(token){
+  if(map){map.remove();map=null;R=null}
+  mapboxgl.accessToken=token;
+  map=new mapboxgl.Map({container:'view',style:styleURL(),center:[loc.lng,loc.lat],zoom:16,maxPitch:85,maxZoom:23,projection:'mercator',antialias:true,logoPosition:innerWidth>860?'bottom-right':'bottom-left'});
+  if(calm)dots.visible=false;
+  map.on('style.load',onStyle);
+  map.on('error',e=>{if(e.error?.status===401||e.error?.status===403||/access token/i.test(e.error?.message||'')){store.set('token',null);gate('Token ditolak Mapbox. Periksa token dan batasan URL-nya.')}else console.warn(e.error)});
+  map.on('click',e=>{const id=hit(e.point);if(id){sel=id;paintNet()}});
+  let last=0;map.on('mousemove',e=>{if(e.originalEvent.buttons||performance.now()-last<60)return;last=performance.now();map.getCanvas().style.cursor=hit(e.point)?'pointer':''});
+  map.on('movestart',e=>{if(e.originalEvent){cam=-1;cams()}});
+  moved();go(0,true);colours();paintNet();labels();window.app={map,net,trip,go,C,root,toLL,geojson,CAM,hit,V,T,pickId(i){sel=i;paintNet()}};
+}
+$('wait').remove();cams();labels();moved0();paintNet();
+function moved0(){root.rotation.y=-loc.rot*Math.PI/180;root.updateMatrixWorld(true)}
+const token=CONFIG.MAPBOX_TOKEN||store.get('token');token?start(token):gate();
+document.fonts?.ready.then(()=>{tagsInit();dirty()});
+</script>
+</body>
+</html>
